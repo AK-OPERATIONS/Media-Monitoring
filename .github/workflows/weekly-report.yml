@@ -1,0 +1,42 @@
+name: Weekly media monitoring report
+
+on:
+  schedule:
+    - cron: "0 12 * * 1"   # Mondays 12:00 UTC (7am Eastern in winter, 8am in summer)
+  workflow_dispatch:        # adds a "Run workflow" button for manual runs
+
+permissions:
+  contents: write   # to commit the report into the repo
+  issues: write     # to open an issue (GitHub emails you about it)
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build report
+        id: build
+        env:
+          EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
+        run: echo "path=$(python report.py)" >> "$GITHUB_OUTPUT"
+
+      - name: Commit report to repo
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add reports/
+          git commit -m "Weekly media report $(date -u +%F)" || echo "Nothing to commit"
+          git push
+
+      - name: Open issue with the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create \
+            --title "Media report: week of $(date -u +%F)" \
+            --body-file "${{ steps.build.outputs.path }}"
